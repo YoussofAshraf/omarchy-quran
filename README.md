@@ -34,6 +34,26 @@ Or put it on the bar later:
 omarchy plugin enable io.github.youssofashraf.quran
 ```
 
+### Requirements
+
+- Omarchy with the Quickshell-based shell (it uses the shell's own Qt Multimedia for audio).
+- `curl`, which Omarchy ships, to fetch surah text.
+- An internet connection. Text comes from [api.alquran.cloud](https://alquran.cloud/api) and recitations from `cdn.islamic.network`. Nothing else is installed.
+
+## Remove
+
+```bash
+omarchy plugin remove io.github.youssofashraf.quran
+```
+
+This takes it off the bar and deletes the plugin folder. Your saved position, target history and reminders are kept in `~/.local/state/omarchy/quran.json`; delete that file too for a clean removal:
+
+```bash
+rm -f ~/.local/state/omarchy/quran.json
+```
+
+If you added the Hyprland keybinding or window rule, remove those lines from your Hyprland config (the README and the settings screen suggest `~/.config/hypr/bindings.lua`).
+
 ## Controls
 
 | Where | Input | Action |
