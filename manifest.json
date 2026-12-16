@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.youssofashraf.quran",
+  "name": "Quran",
+  "version": "2.0.0",
+  "author": "YoussofAshraf",
+  "license": "MIT",
+  "description": "Listen to the Holy Quran from the bar: any surah, 20 reciters, and an ayah highlight tracker that follows the recitation. Pops out into a Hyprland window, keeps a daily page target with streaks, reminds you to read at the times you choose, auto-plays the next surah, and has a sleep timer.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Quran",
+    "description": "Recite the Holy Quran with an ayah tracker",
+    "category": "Media",
+    "aliases": [
+      "quran",
+      "koran",
+      "qur'an",
+      "القرآن",
+      "قرآن",
+      "surah",
+      "ayah",
+      "recitation",
+      "reciter",
+      "tilawa",
+      "sleep timer",
+      "reminder",
+      "wird",
+      "daily target",
+      "khatma"
+    ],
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}
