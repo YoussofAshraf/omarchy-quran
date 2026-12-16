@@ -22,6 +22,21 @@ Listen to the Holy Quran from your [Omarchy](https://omarchy.org) bar and follow
 |---|---|---|
 | ![Card](preview.png) | ![Window](preview-window.png) | ![Settings](preview-settings.png) |
 
+## All in one
+
+<table>
+  <tr>
+    <td><img src="marketing/01-all-in-one.jpg" alt="Quran for Omarchy. All in one."></td>
+    <td><img src="marketing/02-ayah-highlight.jpg" alt="Every ayah, highlighted as it's recited"></td>
+    <td><img src="marketing/03-autoplay-sleep.jpg" alt="Surah after surah. Sleeps when you do."></td>
+  </tr>
+  <tr>
+    <td><img src="marketing/04-daily-target.jpg" alt="Your daily wird, as a mission"></td>
+    <td><img src="marketing/05-reminders.jpg" alt="Reminded on your schedule"></td>
+    <td><img src="marketing/06-hyprland-window.jpg" alt="Tile it. Float it. Make it yours."></td>
+  </tr>
+</table>
+
 ## Install
 
 ```bash
