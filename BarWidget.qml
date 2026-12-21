@@ -31,6 +31,10 @@ import "Pages.js" as Pages
 // you like. Sleep timer: stop after 15–90 minutes, fading out, or at the end
 // of the surah. Auto-next: carry on into the next surah.
 //
+// Tafseer: rest the pointer on an ayah (or press t) for a card with its
+// tafseer in Arabic (al-Muyassar) and English (Saheeh International and Ibn
+// Kathir, abridged), illustrated with a word-by-word breakdown of the ayah.
+//
 // Audio is verse by verse, one file per ayah, which is what makes the
 // highlight exact. Two players take turns: while one recites, the other has
 // already loaded the next ayah, so there is no gap between them.
@@ -38,11 +42,13 @@ import "Pages.js" as Pages
 // Network: when a surah is opened, its text and audio links are fetched from
 // https://api.alquran.cloud (the URL is built only from a surah number 1–114
 // and one of the listed reciters), and audio streams from
-// https://cdn.islamic.network. Nothing is fetched while the card is unused
-// and nothing is playing.
+// https://cdn.islamic.network. The tafseer of an ayah comes from
+// https://api.quran.com (the URL is built only from its surah and ayah
+// numbers) when its card is opened. Nothing is fetched while the card is
+// unused and nothing is playing.
 //
 // IPC (for Hyprland keybindings): omarchy-shell io.github.youssofashraf.quran
-//   toggle | window | play | next | previous | stop | sleep | status
+//   toggle | open | close | window | play | next | previous | stop | sleep | status
 //
 // Settings (shell.json, all optional):
 //   fontFamily ("Noto Naskh Arabic")  font for the Quran text
@@ -71,6 +77,7 @@ BarWidget {
   property bool autoNext: true
   property real fontScale: 1
   property int target: 5
+  property bool tafsirHover: true  // open the tafseer card when an ayah is hovered
   property var reading: ({ day: "", pages: [], lastPage: 0 })
   property var history: ({})
   property var reminders: Model.defaults().reminders
@@ -153,6 +160,58 @@ BarWidget {
     delete h[today]
     history = h
     saveSoon.restart()
+  }
+
+  // ---------- Tafseer ----------
+  // One ayah at a time, fetched when its card opens and kept for the session.
+  property var tafsirCache: ({})
+  property string tafsirWanted: ""    // "surah:ayah" the card is showing
+  property string tafsirFetching: ""
+  property string tafsirError: ""
+  readonly property var tafsir: tafsirWanted !== "" && tafsirCache[tafsirWanted] ? tafsirCache[tafsirWanted] : null
+  readonly property bool tafsirLoading: tafsirWanted !== "" && tafsir === null && tafsirError === ""
+
+  function loadTafsir(s, a) {
+    var key = s + ":" + a
+    tafsirWanted = key
+    tafsirError = ""
+    if (tafsirCache[key] || tafsirFetcher.running) return   // onExited fetches whatever is wanted by then
+    var urls = Model.tafsirUrls(s, a, Model.isSurah(s) ? Data.SURAHS[s - 1][4] : 0)
+    if (urls.length === 0) { tafsirError = "data"; return }
+    tafsirFetching = key
+    tafsirFetcher.command = ["curl", "-sS", "--proto", "=https", "--max-time", "25",
+                             "--max-filesize", "4000000", "-w", Model.TAFSIR_WRITE_OUT].concat(urls)
+    tafsirFetcher.running = true
+  }
+
+  function setTafsirHover(on) {
+    tafsirHover = on
+    saveSoon.restart()
+  }
+
+  Process {
+    id: tafsirFetcher
+    stdout: StdioCollector { id: tafsirOut }
+    onExited: function(code) {
+      var key = root.tafsirFetching
+      var p = key.split(":")
+      var got = Model.parseTafsir(tafsirOut.text, Number(p[0]), Number(p[1]))
+      if (!got.error) {
+        var c = root.tafsirCache
+        var keys = Object.keys(c)
+        if (keys.length >= 40) delete c[keys[0]]
+        c[key] = got
+        root.tafsirCache = Object.assign({}, c)
+      }
+      if (key !== root.tafsirWanted) {
+        if (root.tafsirWanted !== "") {
+          var w = root.tafsirWanted.split(":")
+          root.loadTafsir(Number(w[0]), Number(w[1]))
+        }
+        return
+      }
+      if (got.error) root.tafsirError = got.error
+    }
   }
 
   // ---------- Players ----------
@@ -442,7 +501,7 @@ BarWidget {
     stateFile.setText(JSON.stringify({
       version: 2,
       surah: surah, ayah: ayah, reciter: reciter, repeat: repeat, autoNext: autoNext,
-      fontScale: fontScale, target: target, reading: reading, history: history, reminders: reminders
+      fontScale: fontScale, target: target, tafsirHover: tafsirHover, reading: reading, history: history, reminders: reminders
     }) + "\n")
   }
 
@@ -464,6 +523,7 @@ BarWidget {
       root.autoNext = st.autoNext
       root.fontScale = st.fontScale
       root.target = st.target
+      root.tafsirHover = st.tafsirHover
       root.reading = st.reading
       root.history = st.history
       root.reminders = st.reminders

@@ -59,12 +59,91 @@ Item {
       else if (k === Qt.Key_R) q.cycleRepeat()
       else if (k === Qt.Key_M) q.markPageRead()
       else if (k === Qt.Key_W) q.toggleWindow()
-      else if (k === Qt.Key_Comma) reader.showSettings = !reader.showSettings
-      else if (k === Qt.Key_Escape) { if (reader.showSettings) reader.showSettings = false; else reader.closeRequested() }
+      else if (k === Qt.Key_T) reader.toggleTafsir()
+      else if (k === Qt.Key_Comma) { reader.hideTafsir(); reader.showSettings = !reader.showSettings }
+      else if (k === Qt.Key_Escape) {
+        if (reader.tafsirAyah > 0) reader.hideTafsir()
+        else if (reader.showSettings) reader.showSettings = false
+        else reader.closeRequested()
+      }
       else return
       event.accepted = true
     }
   }
+
+  // ---------- Tafseer card ----------
+  // Resting on an ayah opens its tafseer next to it; moving onto the card keeps
+  // it open. Pinned (the pin button, or `t` for the current ayah) it stays
+  // until closed.
+  property int tafsirAyah: 0        // the ayah the card shows; 0 when it's closed
+  property bool tafsirPinned: false
+  property int hoverAyah: 0
+  property real tafsirRowTop: 0     // the ayah's row, in the page's coordinates
+  property real tafsirRowBottom: 0
+
+  function openTafsir(n, pin) {
+    if (!q.ready || n < 1 || n > q.ayat.length) return
+    var item = list.itemAtIndex(n - 1)
+    if (item) {
+      var p = item.mapToItem(page, 0, 0)
+      tafsirRowTop = p.y
+      tafsirRowBottom = p.y + item.height
+    } else {
+      tafsirRowTop = tafsirRowBottom = page.height * 0.3
+    }
+    tafsirAyah = n
+    tafsirPinned = pin
+    q.loadTafsir(q.surah, n)
+  }
+
+  function hideTafsir() {
+    tafsirAyah = 0
+    tafsirPinned = false
+    hoverOpen.stop()
+    hoverClose.stop()
+  }
+
+  // `t`: the current ayah's tafseer, pinned; again to close it.
+  function toggleTafsir() {
+    if (tafsirAyah === q.ayah && tafsirPinned) hideTafsir()
+    else { showSettings = false; Qt.callLater(openTafsir, q.ayah, true) }
+  }
+
+  function rowHovered(n, inside) {
+    if (inside) {
+      hoverAyah = n
+      if (n === tafsirAyah) { hoverClose.stop(); return }
+      if (tafsirPinned || !q.tafsirHover) return
+      // Quicker from one ayah to the next once a card is up.
+      hoverOpen.interval = tafsirAyah > 0 ? 250 : 550
+      hoverOpen.restart()
+    } else {
+      if (hoverAyah === n) hoverAyah = 0
+      hoverOpen.stop()
+      if (tafsirAyah > 0 && !tafsirPinned) hoverClose.restart()
+    }
+  }
+
+  Timer {
+    id: hoverOpen
+    onTriggered: if (reader.hoverAyah > 0 && !reader.tafsirPinned) reader.openTafsir(reader.hoverAyah, false)
+  }
+  Timer {
+    id: hoverClose
+    interval: 350
+    onTriggered: {
+      if (reader.tafsirPinned || tafsirCard.hovered) return
+      if (reader.hoverAyah > 0 && reader.hoverAyah === reader.tafsirAyah) return
+      reader.hideTafsir()
+    }
+  }
+
+  Connections {
+    target: q
+    function onSurahChanged() { reader.hideTafsir() }
+    function onReadyChanged() { if (!q.ready) reader.hideTafsir() }
+  }
+  onShowSettingsChanged: if (showSettings) hideTafsir()
 
   // Header: surah title and the two pickers.
   Column {
@@ -232,6 +311,9 @@ Item {
         function onFontScaleChanged() { Qt.callLater(list.follow, false) }
       }
       onCountChanged: Qt.callLater(list.follow, false)
+      // The card belongs next to its ayah: when the ayat scroll away, an
+      // unpinned card the pointer isn't on closes.
+      onContentYChanged: if (reader.tafsirAyah > 0 && !reader.tafsirPinned && !tafsirCard.hovered) reader.hideTafsir()
       Component.onCompleted: Qt.callLater(list.follow, false)
 
       header: Item {
@@ -329,6 +411,7 @@ Item {
           hoverEnabled: true
           cursorShape: Qt.PointingHandCursor
           onClicked: reader.q.playAyah(row.modelData.n)
+          onContainsMouseChanged: reader.rowHovered(row.modelData.n, containsMouse)
         }
       }
     }
@@ -360,6 +443,34 @@ Item {
         text: strings.t("retry")
         bordered: true
         onClicked: { q.error = ""; q.load() }
+      }
+    }
+
+    // Below the ayah when it sits in the upper half of the page, above it otherwise.
+    Tafsir {
+      id: tafsirCard
+      q: reader.q
+      ayah: reader.tafsirAyah
+      pinned: reader.tafsirPinned
+      readonly property real margin: Style.space(8)
+      readonly property bool below: (reader.tafsirRowTop + reader.tafsirRowBottom) / 2 < page.height / 2
+      width: Math.min(page.width - margin * 2, Style.space(reader.windowed ? 680 : 540))
+      height: Math.min(implicitHeight, Math.max(Style.space(160), page.height * (reader.windowed ? 0.7 : 0.66)))
+      x: (page.width - width) / 2
+      y: below ? Math.max(margin, Math.min(reader.tafsirRowBottom + Style.space(4), page.height - height - margin))
+               : Math.max(margin, Math.min(reader.tafsirRowTop - height - Style.space(4), page.height - height - margin))
+      z: 10
+      readonly property bool shown: reader.tafsirAyah > 0
+      visible: opacity > 0
+      opacity: shown ? 1 : 0
+      scale: shown ? 1 : 0.97
+      Behavior on opacity { NumberAnimation { duration: Style.duration(tafsirCard.shown ? 160 : 110); easing.type: Easing.OutCubic } }
+      Behavior on scale { NumberAnimation { duration: Style.duration(160); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut } }
+      onPinRequested: reader.tafsirPinned = !reader.tafsirPinned
+      onCloseRequested: reader.hideTafsir()
+      onHoveredChanged: {
+        if (hovered) hoverClose.stop()
+        else if (reader.tafsirAyah > 0 && !reader.tafsirPinned) hoverClose.restart()
       }
     }
   }
@@ -666,6 +777,21 @@ Item {
         checked: q.autoNext
         foreground: Commons.Color.popups.text
         onClicked: q.setAutoNext(!q.autoNext)
+      }
+
+      PanelSectionHeader { text: strings.t("tafsir.title"); foreground: Commons.Color.popups.text }
+      Toggle {
+        width: parent.width
+        label: strings.t("tafsir.hoverLabel")
+        description: strings.t("tafsir.hoverDesc")
+        checked: q.tafsirHover
+        foreground: Commons.Color.popups.text
+        onClicked: q.setTafsirHover(!q.tafsirHover)
+      }
+      Dim {
+        width: parent.width
+        wrapMode: Text.Wrap
+        text: strings.t("tafsir.sources")
       }
 
       PanelSectionHeader { text: strings.t("target.title"); foreground: Commons.Color.popups.text }

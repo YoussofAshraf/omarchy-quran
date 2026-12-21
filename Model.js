@@ -293,7 +293,7 @@ function cleanMessage(m) {
 function defaults() {
   return {
     surah: 1, ayah: 1, reciter: DEFAULT_RECITER, repeat: "off", autoNext: true, fontScale: 1,
-    target: 5,
+    target: 5, tafsirHover: true,
     reading: { day: "", pages: [], lastPage: 0 },
     history: {},
     reminders: { enabled: false, times: ["20:00"], days: [true, true, true, true, true, true, true],
@@ -315,6 +315,7 @@ function adoptState(s) {
   if (typeof s.autoNext === "boolean") out.autoNext = s.autoNext
   if (typeof s.fontScale === "number" && s.fontScale >= 0.7 && s.fontScale <= 2) out.fontScale = Math.round(s.fontScale * 10) / 10
   if (typeof s.target === "number" && s.target >= 1 && s.target <= 60) out.target = Math.floor(s.target)
+  if (typeof s.tafsirHover === "boolean") out.tafsirHover = s.tafsirHover
   var r = s.reading
   if (r && isDayKey(r.day) && Array.isArray(r.pages)) {
     var pages = r.pages.filter(function(p, i, a) { return typeof p === "number" && p >= 1 && p <= 604 && Math.floor(p) === p && a.indexOf(p) === i }).slice(0, 604)
@@ -340,6 +341,199 @@ function adoptState(s) {
     if (typeof m.kahf === "boolean") out.reminders.kahf = m.kahf
   }
   return out
+}
+
+// ---------- Tafseer ----------
+// Shown when an ayah is hovered (or `t`). Trusted works, all from
+// api.quran.com, fetched in one curl run and only for the ayah asked for:
+//   Tafsir al-Muyassar (King Fahd Complex for the Printing of the Holy Quran), Arabic
+//   Saheeh International, English translation of the ayah
+//   Tafsir Ibn Kathir, the Arabic original
+//   Tafsir Ibn Kathir (abridged, Darussalam), its English abridgment
+// plus the word-by-word meanings that make up the card's illustration.
+// Every English part has its Arabic counterpart: al-Muyassar for the
+// translation, the original Ibn Kathir for the abridgment.
+var TAFSIR_API = "https://api.quran.com/api/v4/"
+var TAFSIR_MUYASSAR = 16
+var TAFSIR_KATHIR = 169
+var TAFSIR_KATHIR_AR = 14
+var TRANSLATION_SAHIH = 20
+// curl prints this after each response: RS, the HTTP status, RS.
+var TAFSIR_WRITE_OUT = "\u001e%{http_code}\u001e"
+var MAX_TAFSIR = 60000      // Ibn Kathir runs to ~15,000 characters an ayah in English, ~30,000 in Arabic
+var MAX_WORDS = 200         // the longest ayah (2:282) has 128 words
+
+function isAyah(surah, ayah, count) {
+  return isSurah(surah) && typeof count === "number" && count >= 1 && count <= MAX_AYAT
+    && typeof ayah === "number" && Math.floor(ayah) === ayah && ayah >= 1 && ayah <= count
+}
+
+// The four URLs for one ayah, built only from numbers, or [] when it isn't an ayah.
+function tafsirUrls(surah, ayah, count) {
+  if (!isAyah(surah, ayah, count)) return []
+  var key = surah + ":" + ayah
+  return [
+    TAFSIR_API + "verses/by_key/" + key + "?words=true&word_fields=text_uthmani&translations=" + TRANSLATION_SAHIH,
+    TAFSIR_API + "tafsirs/" + TAFSIR_MUYASSAR + "/by_ayah/" + key,
+    TAFSIR_API + "tafsirs/" + TAFSIR_KATHIR + "/by_ayah/" + key,
+    TAFSIR_API + "tafsirs/" + TAFSIR_KATHIR_AR + "/by_ayah/" + key
+  ]
+}
+
+function decodeEntities(s) {
+  var named = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " " }
+  return s.replace(/&(#x[0-9a-fA-F]{1,6}|#[0-9]{1,7}|[a-zA-Z]{2,8});/g, function(m, e) {
+    if (e[0] === "#") {
+      var c = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)
+      return c > 31 && c < 0x110000 && c !== 127 ? String.fromCodePoint(c) : " "
+    }
+    return named.hasOwnProperty(e) ? named[e] : m
+  })
+}
+
+function squash(s) {
+  return s.replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim()
+}
+
+// HTML to one line of plain text: footnote marks dropped, tags removed,
+// entities decoded. The result is shown as PlainText, so nothing in it is markup.
+function plainText(html, max) {
+  var s = String(html === undefined || html === null ? "" : html).slice(0, MAX_TAFSIR * 2)
+  s = s.replace(/<(sup|script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "").replace(/<[^>]*>/g, "")
+  return squash(decodeEntities(s)).slice(0, max || MAX_TAFSIR)
+}
+
+function isArabicLine(t) {
+  return /[؀-ۿ]/.test(t) && !/[A-Za-z]/.test(t)
+}
+
+// HTML commentary to paragraphs: [{ heading, arabic, text }]. `arabic` marks a
+// quoted ayah, which is drawn right to left in the Quran font.
+function htmlBlocks(html) {
+  var s = String(html === undefined || html === null ? "" : html).slice(0, MAX_TAFSIR * 2)
+  s = s.replace(/<(sup|script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
+       .replace(/<\s*h[1-6]\b[^>]*>/gi, "\u0001\u0002")
+       .replace(/<\s*\/\s*(h[1-6]|p|div|li|blockquote)\s*>|<\s*br\s*\/?\s*>|<\s*(p|div|li|blockquote)\b[^>]*>/gi, "\u0001")
+       .replace(/<[^>]*>/g, "")
+  var parts = decodeEntities(s).split("\u0001")
+  var out = [], total = 0
+  for (var i = 0; i < parts.length && out.length < 300 && total < MAX_TAFSIR; i++) {
+    var heading = parts[i].indexOf("\u0002") !== -1
+    var text = squash(parts[i]).slice(0, MAX_TAFSIR - total)
+    if (text === "") continue
+    total += text.length
+    out.push({ heading: heading, arabic: !heading && isArabicLine(text), text: text })
+  }
+  return out
+}
+
+// The first paragraphs, up to about `chars` characters, for the card before "read more".
+function previewBlocks(blocks, chars) {
+  var out = [], n = 0
+  for (var i = 0; i < blocks.length; i++) {
+    if (out.length > 0 && n + blocks[i].text.length > chars) break
+    out.push(blocks[i])
+    n += blocks[i].text.length
+  }
+  return out
+}
+
+// Splits curl's output into [{ code, body }], one per URL.
+function splitResponses(raw) {
+  var p = String(raw).split("\u001e")
+  var out = []
+  for (var i = 0; i + 1 < p.length; i += 2) out.push({ code: p[i + 1], body: p[i] })
+  return out
+}
+
+function parseJson(part) {
+  if (!part || part.code !== "200") return null
+  try { return JSON.parse(part.body) } catch (e) { return null }
+}
+
+function smallInt(v, max) {
+  return typeof v === "number" && Math.floor(v) === v && v >= 1 && v <= max ? v : 0
+}
+
+// The ayah numbers a tafsir passage covers in this surah, as [from, to].
+function coveredAyat(verses, surah, ayah) {
+  var nums = []
+  if (verses && typeof verses === "object") {
+    var keys = Object.keys(verses).slice(0, MAX_AYAT)
+    for (var i = 0; i < keys.length; i++) {
+      var m = /^(\d{1,3}):(\d{1,3})$/.exec(keys[i])
+      if (m && Number(m[1]) === surah) nums.push(Number(m[2]))
+    }
+  }
+  if (nums.indexOf(ayah) === -1) nums.push(ayah)
+  nums.sort(function(a, b) { return a - b })
+  return [nums[0], nums[nums.length - 1]]
+}
+
+// curl's output for tafsirUrls(surah, ayah) to
+//   { surah, ayah, words: [{ ar, en, tr }], translation, juz, page, hizb, sajda,
+//     muyassar, kathir: [blocks], kathirFrom, kathirTo, kathirAr: [blocks] }
+// kathirAr's blocks are all Arabic prose, so none is marked as a quote.
+// Each part may be missing (empty/null) if its request failed; { error } when all did.
+function parseTafsir(raw, surah, ayah) {
+  var parts = splitResponses(raw)
+  if (parts.length !== 4) return { error: "network" }
+  var key = surah + ":" + ayah
+  var out = { surah: surah, ayah: ayah, words: [], translation: "", juz: 0, page: 0, hizb: 0, sajda: false,
+              muyassar: "", kathir: [], kathirFrom: ayah, kathirTo: ayah, kathirAr: [] }
+  var any = false
+
+  var v = parseJson(parts[0])
+  v = v && v.verse
+  if (v && v.verse_key === key) {
+    var words = Array.isArray(v.words) ? v.words.slice(0, MAX_WORDS + 50) : []
+    for (var i = 0; i < words.length && out.words.length < MAX_WORDS; i++) {
+      var w = words[i]
+      if (!w || w.char_type_name !== "word") continue
+      var ar = plainText(w.text_uthmani || w.text, 80)
+      if (ar === "") continue
+      out.words.push({
+        ar: ar,
+        en: plainText(w.translation && w.translation.text, 120),
+        tr: plainText(w.transliteration && w.transliteration.text, 80)
+      })
+    }
+    if (Array.isArray(v.translations) && v.translations.length > 0 && v.translations[0])
+      out.translation = plainText(v.translations[0].text, 4000)
+    out.juz = smallInt(v.juz_number, 30)
+    out.page = smallInt(v.page_number, 604)
+    out.hizb = smallInt(v.hizb_number, 60)
+    out.sajda = v.sajdah_number !== null && v.sajdah_number !== undefined
+    any = out.words.length > 0 || out.translation !== ""
+  }
+
+  var mu = parseJson(parts[1])
+  if (mu && mu.tafsir && typeof mu.tafsir.text === "string" && mu.tafsir.resource_id === TAFSIR_MUYASSAR
+      && (!mu.tafsir.verses || mu.tafsir.verses[key])) {
+    out.muyassar = plainText(mu.tafsir.text, 8000)
+    any = any || out.muyassar !== ""
+  }
+
+  var ik = parseJson(parts[2])
+  if (ik && ik.tafsir && typeof ik.tafsir.text === "string" && ik.tafsir.resource_id === TAFSIR_KATHIR
+      && (!ik.tafsir.verses || ik.tafsir.verses[key])) {
+    out.kathir = htmlBlocks(ik.tafsir.text)
+    var c = coveredAyat(ik.tafsir.verses, surah, ayah)
+    out.kathirFrom = c[0]
+    out.kathirTo = c[1]
+    any = any || out.kathir.length > 0
+  }
+
+  var ka = parseJson(parts[3])
+  if (ka && ka.tafsir && typeof ka.tafsir.text === "string" && ka.tafsir.resource_id === TAFSIR_KATHIR_AR
+      && (!ka.tafsir.verses || ka.tafsir.verses[key])) {
+    out.kathirAr = htmlBlocks(ka.tafsir.text).map(function(b) {
+      return { heading: b.heading, arabic: false, text: b.text }
+    })
+    any = any || out.kathirAr.length > 0
+  }
+
+  return any ? out : { error: parts.every(function(p) { return p.code === "000" }) ? "network" : "data" }
 }
 
 // Search over the surah list by number, Arabic name (with or without

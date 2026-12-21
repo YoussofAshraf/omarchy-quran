@@ -7,7 +7,7 @@ const load = (f, names) => {
   new Function("exports", src + "\nObject.assign(exports,{" + names + "})")(M)
   return M
 }
-const M = load("Model.js", "RECITERS,DEFAULT_RECITER,isReciter,isSurah,clampSurah,surahUrl,isAudioUrl,stripBasmala,parseSurah,showsBasmala,arabicDigits,after,nextRepeat,adoptState,stripMarks,nextSleep,sleepFade,formatCountdown,pageOf,endsPage,dayKey,recordPage,streak,nextPage,parseTime,normalizeTimes,nextReminder,cleanMessage,defaults")
+const M = load("Model.js", "RECITERS,DEFAULT_RECITER,isReciter,isSurah,clampSurah,surahUrl,isAudioUrl,stripBasmala,parseSurah,showsBasmala,arabicDigits,after,nextRepeat,adoptState,stripMarks,nextSleep,sleepFade,formatCountdown,pageOf,endsPage,dayKey,recordPage,streak,nextPage,parseTime,normalizeTimes,nextReminder,cleanMessage,defaults,tafsirUrls,parseTafsir,plainText,htmlBlocks,previewBlocks,splitResponses,coveredAyat,TAFSIR_WRITE_OUT")
 const P = load("Pages.js", "PAGES,PAGE_START")
 const D = load("Surahs.js", "SURAHS")
 let n = 0
@@ -177,6 +177,95 @@ t("reminder times", () => {
 t("digits and names", () => {
   assert.strictEqual(M.arabicDigits(255), "٢٥٥")
   assert.strictEqual(M.stripMarks("سُورَةُ ٱلْفَاتِحَةِ"), "سورة الفاتحة")
+})
+
+t("tafseer URLs are only built from a real ayah", () => {
+  const u = M.tafsirUrls(2, 255, 286)
+  assert.strictEqual(u.length, 4)
+  assert.strictEqual(u[0], "https://api.quran.com/api/v4/verses/by_key/2:255?words=true&word_fields=text_uthmani&translations=20")
+  assert.strictEqual(u[1], "https://api.quran.com/api/v4/tafsirs/16/by_ayah/2:255")
+  assert.strictEqual(u[2], "https://api.quran.com/api/v4/tafsirs/169/by_ayah/2:255")
+  assert.strictEqual(u[3], "https://api.quran.com/api/v4/tafsirs/14/by_ayah/2:255")
+  assert.deepStrictEqual(M.tafsirUrls(2, 287, 286), [])
+  assert.deepStrictEqual(M.tafsirUrls(2, 0, 286), [])
+  assert.deepStrictEqual(M.tafsirUrls(115, 1, 5), [])
+  assert.deepStrictEqual(M.tafsirUrls("2", 1, 286), [])
+  assert.deepStrictEqual(M.tafsirUrls(2, 1.5, 286), [])
+  assert.deepStrictEqual(M.tafsirUrls(2, 1, 999), [])
+  assert.strictEqual(M.TAFSIR_WRITE_OUT, "\u001e%{http_code}\u001e")
+})
+
+t("parses a real tafseer response (112:1)", () => {
+  const raw = fs.readFileSync(__dirname + "/fixture-tafsir-112-1.txt", "utf8")
+  const r = M.parseTafsir(raw, 112, 1)
+  assert.ok(!r.error, r.error)
+  assert.strictEqual(r.words.length, 4)
+  assert.strictEqual(r.words[0].ar, "قُلْ")
+  assert.strictEqual(r.words[3].ar, "أَحَدٌ")
+  assert.strictEqual(r.words[2].en, "(is) Allah")
+  assert.strictEqual(r.words[0].en, "Say")
+  assert.strictEqual(r.words[0].tr, "qul")
+  assert.ok(r.translation.startsWith("Say, \"He is All"), r.translation)
+  assert.ok(!/<|foot_note/.test(r.translation), r.translation)
+  assert.ok(r.muyassar.startsWith("قل"), r.muyassar)
+  assert.strictEqual(r.juz, 30); assert.strictEqual(r.page, 604); assert.strictEqual(r.sajda, false)
+  assert.ok(r.kathir.length > 5)
+  assert.ok(r.kathir[0].heading)
+  assert.ok(r.kathir.some(b => b.arabic))
+  assert.ok(r.kathir.every(b => b.text.indexOf("<") === -1 || !/<\/?(p|h2)/.test(b.text)))
+  assert.strictEqual(r.kathirFrom, 1); assert.strictEqual(r.kathirTo, 4)
+  // The Arabic original of Ibn Kathir, beside the English abridgment.
+  assert.ok(r.kathirAr.length > 10)
+  assert.ok(r.kathirAr.every(b => !b.arabic && !/[<>]/.test(b.text)))
+  assert.ok(/[\u0600-\u06FF]/.test(r.kathirAr[0].text) && !/[A-Za-z]/.test(r.kathirAr.map(b => b.text).join("")))
+})
+
+t("a tafseer response for another ayah, or a broken one, is not shown", () => {
+  const raw = fs.readFileSync(__dirname + "/fixture-tafsir-112-1.txt", "utf8")
+  assert.ok(M.parseTafsir(raw, 113, 1).error)
+  assert.strictEqual(M.parseTafsir("garbage", 112, 1).error, "network")
+  assert.strictEqual(M.parseTafsir("\u001e000\u001e\u001e000\u001e\u001e000\u001e\u001e000\u001e", 112, 1).error, "network")
+  assert.strictEqual(M.parseTafsir("x\u001e500\u001ey\u001e404\u001e{\u001e200\u001ez\u001e200\u001e", 112, 1).error, "data")
+  // One part failing leaves the others.
+  const parts = M.splitResponses(raw)
+  const partial = parts[0].body + "\u001e200\u001e" + "oops\u001e503\u001e" + parts[2].body + "\u001e200\u001e" + "{}\u001e200\u001e"
+  const r = M.parseTafsir(partial, 112, 1)
+  assert.ok(!r.error && r.muyassar === "" && r.words.length === 4 && r.kathir.length > 0 && r.kathirAr.length === 0)
+  // Only three responses means the run was cut short.
+  const three = parts.slice(0, 3).map(p => p.body + "\u001e200\u001e").join("")
+  assert.strictEqual(M.parseTafsir(three, 112, 1).error, "network")
+  // A tafseer from another work is not passed off as the Arabic Ibn Kathir.
+  const wrong = parts.slice(0, 3).map(p => p.body + "\u001e200\u001e").join("") + parts[3].body.replace('"resource_id":14', '"resource_id":15') + "\u001e200\u001e"
+  assert.strictEqual(M.parseTafsir(wrong, 112, 1).kathirAr.length, 0)
+})
+
+t("tafseer HTML becomes plain text; markup-shaped input stays inert", () => {
+  assert.strictEqual(M.plainText('a<span class="blue"> b</span> &amp; c<sup foot_note=1>1</sup>'), "a b & c")
+  assert.strictEqual(M.plainText("&lt;img src=x&gt;"), "<img src=x>")   // shown as PlainText
+  assert.strictEqual(M.plainText('<img src="https://example.invalid/t">hi'), "hi")
+  assert.strictEqual(M.plainText("x&#0;y&#x7;z&#1600;"), "x y zـ")
+  assert.strictEqual(M.plainText("a\u0000\nb"), "a b")
+  assert.strictEqual(M.plainText(null), "")
+  assert.strictEqual(M.plainText("x".repeat(10), 4), "xxxx")
+  const b = M.htmlBlocks("<h2>Title</h2><p>Allah said,</p><p>قُلْ هُوَ ٱللَّهُ</p><p></p><p>(Say) <b>more</b></p><script>x</script>")
+  assert.deepStrictEqual(b, [
+    { heading: true, arabic: false, text: "Title" },
+    { heading: false, arabic: false, text: "Allah said," },
+    { heading: false, arabic: true, text: "قُلْ هُوَ ٱللَّهُ" },
+    { heading: false, arabic: false, text: "(Say) more" }
+  ])
+  assert.ok(M.htmlBlocks("<p>" + "x".repeat(100000) + "</p>")[0].text.length <= 60000)
+  const blocks = [{ text: "a".repeat(400) }, { text: "b".repeat(400) }, { text: "c".repeat(400) }]
+  assert.strictEqual(M.previewBlocks(blocks, 900).length, 2)
+  assert.strictEqual(M.previewBlocks([{ text: "z".repeat(5000) }], 900).length, 1)
+  assert.deepStrictEqual(M.coveredAyat({ "112:1": {}, "112:3": {}, "113:1": {}, "x": {} }, 112, 2), [1, 3])
+  assert.deepStrictEqual(M.coveredAyat(null, 5, 7), [7, 7])
+})
+
+t("tafseer-on-hover setting is saved and validated", () => {
+  assert.strictEqual(M.defaults().tafsirHover, true)
+  assert.strictEqual(M.adoptState({ tafsirHover: false }).tafsirHover, false)
+  assert.strictEqual(M.adoptState({ tafsirHover: "no" }).tafsirHover, true)
 })
 
 console.log("ok - " + n + " tests")

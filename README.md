@@ -15,6 +15,15 @@ Listen to the Holy Quran from your [Omarchy](https://omarchy.org) bar and follow
 - **Today's target.** Set how many mushaf pages you want to read each day (Madinah mushaf, 604 pages). A page counts once its last ayah has been recited to the end, read past with ↓, or marked read. Meeting the target every day builds a 🔥 streak. **Continue at page N** picks up where you stopped.
 - **Reminders you can customize.** Choose your times, your days and your own message, or leave the message empty to show today's progress. Optionally skip the reminder once the target is met, and get reminded of Surah al-Kahf on Fridays. The notification's **Open** button opens the Quran window.
 - **Hyprland window.** Pop the card out into a normal window that you can tile, float, fullscreen or send to another workspace. It works in every Omarchy workspace layout. Wide windows get a sidebar with today's target and the surah list.
+- **Tafseer on hover.** Rest the pointer on any ayah, or press `t` for the current one, and its tafseer opens next to it, in Arabic and English:
+  - **Word by word**, as an illustration: each word of the ayah with its meaning and transliteration, read right to left.
+  - **Where it sits**: Meccan or Medinan, juz, hizb, page, and a ۩ mark on ayat of prostration.
+  - **Tafsir al-Muyassar** (Arabic), from the King Fahd Complex for the Printing of the Holy Quran.
+  - **Tafsir Ibn Kathir** in its Arabic original.
+  - The same two in English: the **Saheeh International** translation and **Tafsir Ibn Kathir** abridged (Darussalam). Each English part sits under its Arabic one, and in the English interface every label is in both languages.
+  - Long commentary shows its first part, with the rest one click away.
+
+  Moving onto the card keeps it open, and the pin keeps it there while you read on. Hover opening can be turned off in settings, which leaves `t`.
 - **Keeps reciting with the card closed.** The bar shows where it is (`2:255`).
 - **English and Arabic** interface, following Omarchy's language setting.
 
@@ -53,7 +62,7 @@ omarchy plugin enable io.github.youssofashraf.quran
 
 - Omarchy with the Quickshell-based shell (it uses the shell's own Qt Multimedia for audio).
 - `curl`, which Omarchy ships, to fetch surah text.
-- An internet connection. Text comes from [api.alquran.cloud](https://alquran.cloud/api) and recitations from `cdn.islamic.network`. Nothing else is installed.
+- An internet connection. Text comes from [api.alquran.cloud](https://alquran.cloud/api), recitations from `cdn.islamic.network` and tafseer from [api.quran.com](https://api-docs.quran.com). Nothing else is installed.
 
 ## Remove
 
@@ -82,11 +91,12 @@ If you added the Hyprland keybinding or window rule, remove those lines from you
 | Card | `s` | Sleep timer: off → 15 → 30 → 45 → 60 → 90 min → end of surah |
 | Card | `r` | Repeat: off → surah → ayah |
 | Card | `a` | Auto-play the next surah on or off |
+| Card | `t` | Tafseer of the current ayah (again to close) |
 | Card | `m` | Mark the current page read and go to the next |
 | Card | `w` | Open in a window |
 | Card | `+` / `-` | Larger / smaller text |
 | Card | `,` | Settings |
-| Card | `Esc` | Close |
+| Card | `Esc` | Close the tafseer, the settings, then the card |
 
 ## Hyprland
 
@@ -112,6 +122,8 @@ Reading, reminders, target and auto-next are set in the card's settings (`,`). A
 ## Network and privacy
 
 When you open a surah, its Uthmani text and the audio links for the chosen reciter come from `https://api.alquran.cloud`. The request URL is built only from a surah number (1–114) and a reciter on the built-in list. Audio streams from `https://cdn.islamic.network`, and only links on that CDN are accepted. Responses are capped at 4 MB, time out after 25 s, and are checked before anything is shown. All text is displayed as plain text. Nothing is fetched while the card is unused and nothing is playing.
+
+Tafseer comes from `https://api.quran.com`, only when a tafseer card opens: one request for the ayah's words and translation, one for al-Muyassar and one each for Ibn Kathir in Arabic and in English. The URLs are built only from the surah and ayah numbers. The same limits apply, every answer must name the ayah and the tafseer that was asked for, the commentary is cut at 60,000 characters, and its HTML is turned into plain text before it is shown. The last 40 ayat looked up are kept in memory until the shell restarts, not on disk.
 
 Your position, target, reading history (last 60 days) and reminders are saved to `~/.local/state/omarchy/quran.json`. Nothing leaves your machine.
 
