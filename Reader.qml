@@ -199,6 +199,12 @@ Item {
           onClicked: reader.showSettings = !reader.showSettings
         }
         PanelActionButton {
+          iconText: q.tafsirHover ? "\u{F0208}" : "\u{F0209}"
+          foreground: q.tafsirHover ? reader.accent : Commons.Color.popups.text
+          tooltipText: strings.t("tafsir.hoverLabel")
+          onClicked: q.setTafsirHover(!q.tafsirHover)
+        }
+        PanelActionButton {
           iconText: reader.windowed ? "\u{F0156}" : "\u{F03CC}"
           foreground: Commons.Color.popups.text
           tooltipText: strings.t(reader.windowed ? "window.close" : "window.open")
