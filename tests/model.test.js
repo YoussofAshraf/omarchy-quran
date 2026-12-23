@@ -255,6 +255,18 @@ t("tafseer HTML becomes plain text; markup-shaped input stays inert", () => {
     { heading: false, arabic: false, text: "(Say) more" }
   ])
   assert.ok(M.htmlBlocks("<p>" + "x".repeat(100000) + "</p>")[0].text.length <= 60000)
+  // Malformed remote markup must parse in linear time (it runs on the shell's thread).
+  const hostile = [
+    "<sup>x".repeat(20000), "<script>x".repeat(20000), "<style>".repeat(15000),
+    "<".repeat(120000), "<sup><b>".repeat(20000) + "</sup>", "<sup " + "a".repeat(120000),
+  ]
+  for (const h of hostile) {
+    const t0 = Date.now()
+    M.plainText(h); M.htmlBlocks(h)
+    assert.ok(Date.now() - t0 < 2000, "malformed markup took " + (Date.now() - t0) + " ms")
+  }
+  assert.strictEqual(M.plainText("a<sup>1 never closed b"), "a")   // unclosed footnote: the rest is dropped
+  assert.strictEqual(M.htmlBlocks("<p>one</p><p>two")[1].text, "two")
   const blocks = [{ text: "a".repeat(400) }, { text: "b".repeat(400) }, { text: "c".repeat(400) }]
   assert.strictEqual(M.previewBlocks(blocks, 900).length, 2)
   assert.strictEqual(M.previewBlocks([{ text: "z".repeat(5000) }], 900).length, 1)

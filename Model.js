@@ -398,9 +398,48 @@ function squash(s) {
 // HTML to one line of plain text: footnote marks dropped, tags removed,
 // entities decoded. The result is shown as PlainText, so nothing in it is markup.
 function plainText(html, max) {
+  return squash(decodeEntities(stripMarkup(html, false))).slice(0, max || MAX_TAFSIR)
+}
+
+// One pass over the markup, with no backtracking, so the work is linear in the
+// input however malformed it is. Footnote marks, scripts and styles are skipped
+// whole; other tags are dropped. With `blocks`, paragraph and line breaks become
+// \u0001 and headings \u0001\u0002. An unclosed tag, or an unclosed footnote,
+// script or style, ends the input there.
+var SKIP_TAGS = { sup: true, script: true, style: true }
+var BLOCK_TAGS = { p: true, div: true, li: true, blockquote: true, br: true }
+function stripMarkup(html, blocks) {
   var s = String(html === undefined || html === null ? "" : html).slice(0, MAX_TAFSIR * 2)
-  s = s.replace(/<(sup|script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "").replace(/<[^>]*>/g, "")
-  return squash(decodeEntities(s)).slice(0, max || MAX_TAFSIR)
+  var lower = s.toLowerCase()
+  var out = [], pos = 0
+  for (;;) {
+    var lt = s.indexOf("<", pos)
+    if (lt === -1) { out.push(s.slice(pos)); break }
+    out.push(s.slice(pos, lt))
+    var gt = s.indexOf(">", lt)
+    if (gt === -1) break
+    pos = gt + 1
+    var m = /^<\s*(\/?)\s*([a-z][a-z0-9]*)/i.exec(s.slice(lt, gt + 1))
+    if (!m) continue
+    var name = m[2].toLowerCase(), closing = m[1] === "/"
+    var heading = /^h[1-6]$/.test(name)
+    if (!closing && SKIP_TAGS[name]) {
+      var end = -1, from = pos
+      while ((end = lower.indexOf("</" + name, from)) !== -1) {
+        if (!/[a-z0-9]/.test(lower.charAt(end + 2 + name.length))) break
+        from = end + 1
+      }
+      if (end === -1) break
+      var close = s.indexOf(">", end)
+      if (close === -1) break
+      pos = close + 1
+      continue
+    }
+    if (!blocks) continue
+    if (heading && !closing) out.push("\u0001\u0002")
+    else if (heading || BLOCK_TAGS[name]) out.push("\u0001")
+  }
+  return out.join("")
 }
 
 function isArabicLine(t) {
@@ -410,12 +449,7 @@ function isArabicLine(t) {
 // HTML commentary to paragraphs: [{ heading, arabic, text }]. `arabic` marks a
 // quoted ayah, which is drawn right to left in the Quran font.
 function htmlBlocks(html) {
-  var s = String(html === undefined || html === null ? "" : html).slice(0, MAX_TAFSIR * 2)
-  s = s.replace(/<(sup|script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
-       .replace(/<\s*h[1-6]\b[^>]*>/gi, "\u0001\u0002")
-       .replace(/<\s*\/\s*(h[1-6]|p|div|li|blockquote)\s*>|<\s*br\s*\/?\s*>|<\s*(p|div|li|blockquote)\b[^>]*>/gi, "\u0001")
-       .replace(/<[^>]*>/g, "")
-  var parts = decodeEntities(s).split("\u0001")
+  var parts = decodeEntities(stripMarkup(html, true)).split("\u0001")
   var out = [], total = 0
   for (var i = 0; i < parts.length && out.length < 300 && total < MAX_TAFSIR; i++) {
     var heading = parts[i].indexOf("\u0002") !== -1
