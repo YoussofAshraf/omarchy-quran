@@ -293,7 +293,7 @@ function cleanMessage(m) {
 function defaults() {
   return {
     surah: 1, ayah: 1, reciter: DEFAULT_RECITER, repeat: "off", autoNext: true, fontScale: 1,
-    target: 5, tafsirHover: true,
+    target: 5, tafsirHover: false,
     reading: { day: "", pages: [], lastPage: 0 },
     history: {},
     reminders: { enabled: false, times: ["20:00"], days: [true, true, true, true, true, true, true],

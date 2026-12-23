@@ -263,9 +263,9 @@ t("tafseer HTML becomes plain text; markup-shaped input stays inert", () => {
 })
 
 t("tafseer-on-hover setting is saved and validated", () => {
-  assert.strictEqual(M.defaults().tafsirHover, true)
+  assert.strictEqual(M.defaults().tafsirHover, false)
   assert.strictEqual(M.adoptState({ tafsirHover: false }).tafsirHover, false)
-  assert.strictEqual(M.adoptState({ tafsirHover: "no" }).tafsirHover, true)
+  assert.strictEqual(M.adoptState({ tafsirHover: "no" }).tafsirHover, false)
 })
 
 console.log("ok - " + n + " tests")

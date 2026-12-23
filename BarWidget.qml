@@ -77,7 +77,7 @@ BarWidget {
   property bool autoNext: true
   property real fontScale: 1
   property int target: 5
-  property bool tafsirHover: true  // open the tafseer card when an ayah is hovered
+  property bool tafsirHover: false  // open the tafseer card when an ayah is hovered (opt-in: hover sends the ayah to api.quran.com)
   property var reading: ({ day: "", pages: [], lastPage: 0 })
   property var history: ({})
   property var reminders: Model.defaults().reminders

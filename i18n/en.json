@@ -111,5 +111,5 @@
   "tafsir.sources": "Sources: Tafsir al-Muyassar (King Fahd Complex for the Printing of the Holy Quran), Tafsir Ibn Kathir in Arabic and abridged in English (Darussalam), Saheeh International and word-by-word meanings, from Quran.com.",
   "tafsir.sourcesAr": "المصادر: التفسير الميسر (مجمع الملك فهد لطباعة المصحف الشريف)، وتفسير ابن كثير بالعربية ومختصره بالإنجليزية (دار السلام)، وترجمة صحيح إنترناشونال، ومعاني الكلمات، من موقع قرآن دوت كوم.",
   "tafsir.hoverLabel": "Show the tafseer on hover",
-  "tafsir.hoverDesc": "Rest the pointer on an ayah to see its tafseer. T shows it for the current ayah either way."
+  "tafsir.hoverDesc": "Off by default. Rest the pointer on an ayah to see its tafseer; the ayah is sent to api.quran.com when you do. T shows it for the current ayah either way."
 }

@@ -15,7 +15,7 @@ Listen to the Holy Quran from your [Omarchy](https://omarchy.org) bar and follow
 - **Today's target.** Set how many mushaf pages you want to read each day (Madinah mushaf, 604 pages). A page counts once its last ayah has been recited to the end, read past with ↓, or marked read. Meeting the target every day builds a 🔥 streak. **Continue at page N** picks up where you stopped.
 - **Reminders you can customize.** Choose your times, your days and your own message, or leave the message empty to show today's progress. Optionally skip the reminder once the target is met, and get reminded of Surah al-Kahf on Fridays. The notification's **Open** button opens the Quran window.
 - **Hyprland window.** Pop the card out into a normal window that you can tile, float, fullscreen or send to another workspace. It works in every Omarchy workspace layout. Wide windows get a sidebar with today's target and the surah list.
-- **Tafseer on hover.** Rest the pointer on any ayah, or press `t` for the current one, and its tafseer opens next to it, in Arabic and English:
+- **Tafseer on hover.** Press `t` for the current ayah, or the pin on a card, and its tafseer opens next to it, in Arabic and English. Turn on hover in settings to open it by resting the pointer on any ayah:
   - **Word by word**, as an illustration: each word of the ayah with its meaning and transliteration, read right to left.
   - **Where it sits**: Meccan or Medinan, juz, hizb, page, and a ۩ mark on ayat of prostration.
   - **Tafsir al-Muyassar** (Arabic), from the King Fahd Complex for the Printing of the Holy Quran.
@@ -23,7 +23,7 @@ Listen to the Holy Quran from your [Omarchy](https://omarchy.org) bar and follow
   - The same two in English: the **Saheeh International** translation and **Tafsir Ibn Kathir** abridged (Darussalam). Each English part sits under its Arabic one, and in the English interface every label is in both languages.
   - Long commentary shows its first part, with the rest one click away.
 
-  Moving onto the card keeps it open, and the pin keeps it there while you read on. Hover opening can be turned off in settings, which leaves `t`.
+  Moving onto the card keeps it open, and the pin keeps it there while you read on. Hover is off by default because resting the pointer sends that ayah to api.quran.com; `t` works either way.
 - **Keeps reciting with the card closed.** The bar shows where it is (`2:255`).
 - **English and Arabic** interface, following Omarchy's language setting.
 
