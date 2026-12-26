@@ -225,9 +225,14 @@ BarWidget {
   readonly property real progress: active.duration > 0 ? Math.min(1, active.position / active.duration) : 0
   readonly property real outputVolume: volume * sleepFadeFactor
 
+  // Follows the system's default output, so a headset paired later takes over
+  // a stream that is already playing. Without this, Qt pins the stream to the
+  // device that was default when it was created.
+  MediaDevices { id: outputDevices }
+
   component Reciter: MediaPlayer {
     id: player
-    audioOutput: AudioOutput { volume: root.outputVolume }
+    audioOutput: AudioOutput { volume: root.outputVolume; device: outputDevices.defaultAudioOutput }
     onMediaStatusChanged: if (player === root.active && mediaStatus === MediaPlayer.EndOfMedia) root.advance()
     onErrorOccurred: function(err, message) {
       if (player !== root.active || !root.started) return
